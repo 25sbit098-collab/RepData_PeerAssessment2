@@ -1,0 +1,63 @@
+---
+title: "Health and Economic Impact of Severe Weather Events in the United States"
+author: "Sharmila S"
+date: "12/23/2026"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(ggplot2)
+```
+
+## Synopsis
+This report analyzes the NOAA Storm Database from 1950 to November 2011 to identify which weather events cause the most harm to human health and the greatest economic damage. Tornadoes cause the most fatalities and injuries. Floods cause the greatest total economic damage, followed by hurricanes and tornadoes.
+
+## Data Processing
+
+```{r data, cache=TRUE}
+if(!file.exists("repdata_data_StormData.csv.bz2")) { download.file("https://d396qusza40orc.cloudfront.net/repdata%2Fdata%2FStormData.csv.bz2", "repdata_data_StormData.csv.bz2") }
+storm <- read.csv("repdata_data_StormData.csv.bz2")
+storm <- storm[, c("EVTYPE", "FATALITIES", "INJURIES", "PROPDMG", "PROPDMGEXP", "CROPDMG", "CROPDMGEXP")]
+get_mult <- function(x) {
+  x <- toupper(x)
+  dplyr::case_when(x == "K" ~ 1000, x == "M" ~ 1000000, x == "B" ~ 1000000000, x == "H" ~ 100, x == "0" ~ 1, x == "1" ~ 10, x == "2" ~ 100, x == "3" ~ 1000, x == "4" ~ 10000, x == "5" ~ 100000, x == "6" ~ 1000000, x == "7" ~ 10000000, x == "8" ~ 100000000, TRUE ~ 1)
+}
+storm$prop_damage <- storm$PROPDMG * get_mult(storm$PROPDMGEXP)
+storm$crop_damage <- storm$CROPDMG * get_mult(storm$CROPDMGEXP)
+storm$total_damage <- storm$prop_damage + storm$crop_damage
+```
+
+## Results
+
+### 1. Which events are most harmful to population health?
+
+```{r health}
+health <- storm %>% group_by(EVTYPE) %>% summarise(Fatalities = sum(FATALITIES), Injuries = sum(INJURIES), TotalHarm = sum(FATALITIES + INJURIES)) %>% arrange(desc(TotalHarm)) %>% head(10)
+print(health)
+```
+
+Tornado is the most harmful event, followed by Excessive Heat and Flash Flood.
+
+```{r fig1, fig.width=9}
+health_long <- data.frame(EVTYPE = rep(health$EVTYPE, 2), Type = rep(c("Fatalities", "Injuries"), each = 10), Count = c(health$Fatalities, health$Injuries))
+ggplot(health_long, aes(x = reorder(EVTYPE, -Count), y = Count, fill = Type)) + geom_bar(stat = "identity") + coord_flip() + labs(title = "Top 10 Events Most Harmful to Population Health", x = "Event Type", y = "Number of People") + theme_minimal()
+```
+
+### 2. Which events have the greatest economic consequences?
+
+```{r economic}
+econ <- storm %>% group_by(EVTYPE) %>% summarise(Property = sum(prop_damage), Crop = sum(crop_damage), Total = sum(total_damage)) %>% arrange(desc(Total)) %>% head(10)
+print(econ)
+```
+
+Flood causes the greatest economic damage, followed by Hurricane/Typhoon and Tornado.
+
+```{r fig2, fig.width=9}
+econ_long <- data.frame(EVTYPE = rep(econ$EVTYPE, 2), Type = rep(c("Property", "Crop"), each = 10), Damage = c(econ$Property, econ$Crop))
+ggplot(econ_long, aes(x = reorder(EVTYPE, -Damage), y = Damage / 1000000000, fill = Type)) + geom_bar(stat = "identity") + coord_flip() + labs(title = "Top 10 Events with Greatest Economic Consequences", x = "Event Type", y = "Damage in Billions of Dollars") + theme_minimal()
+```
+
+## Conclusion
+Tornadoes are most harmful to health. Floods cause the most economic loss. Emergency planning should focus on tornado safety and flood control.
